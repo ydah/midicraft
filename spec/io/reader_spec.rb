@@ -111,6 +111,32 @@ RSpec.describe Midicraft::IO::Reader do
         io = fixture_io("MThd\x00")
         expect { reader.read(io) }.to raise_error(Midicraft::ParseError)
       end
+
+      it "warns and best-effort reads when track chunk size is longer than actual data" do
+        header = build_header(format: 0, num_tracks: 1, ppqn: 480)
+        track_bytes = note_on(0, 60, 100, delta: 0) +
+                      note_off(0, 60, delta: 480) +
+                      end_of_track(delta: 0)
+        track_data = track_bytes.pack("C*")
+        broken_track = "MTrk" + [track_data.length + 4].pack("N") + track_data
+        io = fixture_io(header + broken_track)
+
+        seq = nil
+        expect { seq = reader.read(io) }
+          .to output(/Track chunk shorter than declared size/).to_stderr
+        note_ons = seq.tracks[0].events.select { |e| e.is_a?(Midicraft::Events::NoteOn) }
+        expect(note_ons.size).to eq(1)
+      end
+
+      it "warns for non-standard MThd chunk size and continues reading" do
+        header = "MThd" + [8].pack("N") + [0, 1, 480].pack("nnn") + "\x00\x00"
+        track = build_track(note_on(0, 60, 100, delta: 0) + note_off(0, 60, delta: 480) + end_of_track(delta: 0))
+        io = fixture_io(header + track)
+
+        seq = nil
+        expect { seq = reader.read(io) }.to output(/Non-standard MThd chunk size/).to_stderr
+        expect(seq.tracks.size).to eq(1)
+      end
     end
 
     context "with progress callback" do

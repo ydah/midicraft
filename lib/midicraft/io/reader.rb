@@ -45,6 +45,7 @@ module Midicraft
 
         chunk_size = read_uint32(io)
         raise ParseError, "Invalid MThd chunk size: #{chunk_size}" unless chunk_size >= 6
+        warn_malformed("Non-standard MThd chunk size: #{chunk_size}") if chunk_size != 6
 
         format = read_uint16(io)
         num_tracks = read_uint16(io)
@@ -54,7 +55,11 @@ module Midicraft
           raise ParseError, "SMPTE time division is not supported"
         end
 
-        io.read(chunk_size - 6) if chunk_size > 6
+        if chunk_size > 6
+          extra = io.read(chunk_size - 6)
+          expected = chunk_size - 6
+          warn_malformed("MThd extra data truncated (expected #{expected} bytes)") if extra.nil? || extra.bytesize < expected
+        end
 
         [format, num_tracks, division]
       end
@@ -64,8 +69,10 @@ module Midicraft
         raise ParseError, "Expected MTrk chunk, got #{chunk_id.inspect}" unless chunk_id == "MTrk"
 
         chunk_size = read_uint32(io)
-        track_data = io.read(chunk_size)
-        raise ParseError, "Unexpected end of track data" unless track_data&.length == chunk_size
+        track_data = io.read(chunk_size) || "".b
+        if track_data.length < chunk_size
+          warn_malformed("Track chunk shorter than declared size (declared=#{chunk_size}, actual=#{track_data.length})")
+        end
 
         track = Track.new(sequence)
         parse_track_events(track_data, track, sequence)
@@ -283,6 +290,10 @@ module Midicraft
         raise ParseError, "Unexpected end of file" unless data&.length == 2
 
         data.unpack1("n")
+      end
+
+      def warn_malformed(message)
+        warn("[midicraft] #{message}")
       end
     end
   end
