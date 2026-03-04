@@ -38,10 +38,25 @@ require_relative "midicraft/dsl/track_builder"
 module Midicraft
   module_function
 
+  # Read a Standard MIDI File and return a sequence object.
+  #
+  # @param path_or_io [String, IO] path to a MIDI file or an IO-like object
+  # @yield [current_track, total_tracks] optional progress callback per parsed track
+  # @yieldparam current_track [Integer]
+  # @yieldparam total_tracks [Integer]
+  # @return [Midicraft::Sequence]
+  # @raise [Midicraft::ParseError] when input is not a valid MIDI stream
   def read(path_or_io, &progress_block)
     IO::Reader.new.read(path_or_io, &progress_block)
   end
 
+  # Build a new sequence with the DSL.
+  #
+  # @param tempo [Numeric] initial BPM
+  # @param ppqn [Integer] pulses per quarter note
+  # @param time_signature [Array<Integer>] numerator and denominator pair
+  # @yield DSL builder context
+  # @return [Midicraft::Sequence]
   def build(tempo: 120, ppqn: 480, time_signature: [4, 4], &block)
     sequence = Sequence.new(format: 1, ppqn: ppqn)
 
@@ -58,10 +73,20 @@ module Midicraft
     sequence
   end
 
+  # Convert a note name (for example "C4") to MIDI note number.
+  #
+  # @param name [String, Symbol]
+  # @return [Integer]
+  # @raise [Midicraft::InvalidNoteError] when note notation is invalid
   def note_number(name)
     NoteUtil.name_to_number(name)
   end
 
+  # Convert a MIDI note number to canonical note name.
+  #
+  # @param number [Integer]
+  # @return [String]
+  # @raise [Midicraft::InvalidNoteError] when number is out of range
   def note_name(number)
     NoteUtil.number_to_name(number)
   end

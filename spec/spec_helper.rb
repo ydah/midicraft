@@ -1,5 +1,13 @@
 # frozen_string_literal: true
 
+if ENV["COVERAGE"] == "1"
+  require "simplecov"
+  SimpleCov.start do
+    add_filter "/spec/"
+    minimum_coverage 90
+  end
+end
+
 require "midicraft"
 require "stringio"
 require "tmpdir"
