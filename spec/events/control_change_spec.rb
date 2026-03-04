@@ -17,6 +17,21 @@ RSpec.describe Midicraft::Events::ControlChange do
       expect { described_class.new(channel: 0, number: :unknown_cc, value: 0) }
         .to raise_error(ArgumentError)
     end
+
+    it "raises for out-of-range CC number" do
+      expect { described_class.new(channel: 0, number: 128, value: 0) }
+        .to raise_error(Midicraft::ValidationError)
+    end
+
+    it "raises for out-of-range CC value" do
+      expect { described_class.new(channel: 0, number: 7, value: 200) }
+        .to raise_error(Midicraft::ValidationError)
+    end
+
+    it "raises for out-of-range channel" do
+      expect { described_class.new(channel: 16, number: 7, value: 100) }
+        .to raise_error(Midicraft::ValidationError)
+    end
   end
 
   describe "#to_bytes" do

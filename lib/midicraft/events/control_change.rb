@@ -7,9 +7,9 @@ module Midicraft
 
       def initialize(channel:, number:, value:, delta_time: 0, absolute_time: 0)
         super(delta_time: delta_time, absolute_time: absolute_time)
-        @channel = channel
-        @number = resolve_cc_number(number)
-        @value = value
+        @channel = validate_channel!(channel)
+        @number = validate_cc_value!(resolve_cc_number(number), "CC number")
+        @value = validate_cc_value!(value, "CC value")
       end
 
       def to_bytes
@@ -22,6 +22,18 @@ module Midicraft
       end
 
       private
+
+      def validate_channel!(value)
+        return value if value.is_a?(Integer) && value.between?(0, 15)
+
+        raise ValidationError, "MIDI channel must be between 0 and 15, got #{value.inspect}"
+      end
+
+      def validate_cc_value!(value, field_name)
+        return value if value.is_a?(Integer) && value.between?(0, 127)
+
+        raise ValidationError, "#{field_name} must be between 0 and 127, got #{value.inspect}"
+      end
 
       def resolve_cc_number(num)
         case num

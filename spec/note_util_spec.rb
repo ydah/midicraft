@@ -66,6 +66,10 @@ RSpec.describe Midicraft::NoteUtil do
       expect { described_class.name_to_number("hello") }.to raise_error(Midicraft::InvalidNoteError)
     end
 
+    it "raises InvalidNoteError for B-1" do
+      expect { described_class.name_to_number("B-1") }.to raise_error(Midicraft::InvalidNoteError)
+    end
+
     it "converts B0 to 23" do
       expect(described_class.name_to_number("B0")).to eq(23)
     end

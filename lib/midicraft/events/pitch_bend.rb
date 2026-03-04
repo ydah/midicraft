@@ -7,8 +7,8 @@ module Midicraft
 
       def initialize(channel:, value: 8192, delta_time: 0, absolute_time: 0)
         super(delta_time: delta_time, absolute_time: absolute_time)
-        @channel = channel
-        @value = value
+        @channel = validate_channel!(channel)
+        @value = validate_pitch_bend!(value)
       end
 
       def to_bytes
@@ -20,6 +20,20 @@ module Midicraft
 
       def to_s
         "#<PitchBend ch=#{channel} val=#{value} t=#{absolute_time}>"
+      end
+
+      private
+
+      def validate_channel!(value)
+        return value if value.is_a?(Integer) && value.between?(0, 15)
+
+        raise ValidationError, "MIDI channel must be between 0 and 15, got #{value.inspect}"
+      end
+
+      def validate_pitch_bend!(value)
+        return value if value.is_a?(Integer) && value.between?(0, 16_383)
+
+        raise ValidationError, "Pitch bend value must be between 0 and 16383, got #{value.inspect}"
       end
     end
   end

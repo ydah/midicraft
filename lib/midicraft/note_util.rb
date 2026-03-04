@@ -31,6 +31,10 @@ module Midicraft
       accidental = match[2] || ""
       octave = match[3].to_i
 
+      if octave == -1 && (letter != "C" || accidental != "")
+        raise InvalidNoteError, "Invalid note name: #{name.inspect}"
+      end
+
       semitone = NAME_TO_SEMITONE.fetch(letter)
       offset = ACCIDENTAL_OFFSET.fetch(accidental) do
         raise InvalidNoteError, "Invalid accidental: #{accidental.inspect}"
