@@ -36,4 +36,33 @@ require_relative "midicraft/dsl/sequence_builder"
 require_relative "midicraft/dsl/track_builder"
 
 module Midicraft
+  module_function
+
+  def read(path_or_io, &progress_block)
+    IO::Reader.new.read(path_or_io, &progress_block)
+  end
+
+  def build(tempo: 120, ppqn: 480, time_signature: [4, 4], &block)
+    sequence = Sequence.new(format: 1, ppqn: ppqn)
+
+    tempo_track = sequence.add_track
+    tempo_track.add(Events::Meta::Tempo.from_bpm(tempo))
+    tempo_track.add(Events::Meta::TimeSignature.new(
+                      numerator: time_signature[0],
+                      denominator: time_signature[1]
+                    ))
+
+    builder = DSL::SequenceBuilder.new(sequence)
+    builder.instance_eval(&block)
+
+    sequence
+  end
+
+  def note_number(name)
+    NoteUtil.name_to_number(name)
+  end
+
+  def note_name(number)
+    NoteUtil.number_to_name(number)
+  end
 end
