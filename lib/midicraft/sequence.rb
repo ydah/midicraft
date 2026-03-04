@@ -24,6 +24,14 @@ module Midicraft
       track
     end
 
+    def read(io_or_path, &progress_block)
+      loaded = IO::Reader.new.read(io_or_path, &progress_block)
+      @format = loaded.format
+      @ppqn = loaded.ppqn
+      @tracks = loaded.tracks
+      self
+    end
+
     def tempo
       tempo_event = find_tempo_event
       tempo_event ? tempo_event.bpm : 120.0

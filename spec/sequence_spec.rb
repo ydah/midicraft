@@ -36,6 +36,26 @@ RSpec.describe Midicraft::Sequence do
     end
   end
 
+  describe "#read" do
+    it "loads data into the existing sequence instance" do
+      io = fixture_io(build_minimal_format1_midi)
+      result = seq.read(io)
+
+      expect(result).to equal(seq)
+      expect(seq.format).to eq(1)
+      expect(seq.ppqn).to eq(480)
+      expect(seq.tracks.size).to eq(2)
+    end
+
+    it "forwards progress callback" do
+      io = fixture_io(build_minimal_format1_midi)
+      progress = []
+
+      seq.read(io) { |current, total| progress << [current, total] }
+      expect(progress).to eq([[1, 2], [2, 2]])
+    end
+  end
+
   describe "#tempo / #tempo=" do
     it "defaults to 120 BPM" do
       expect(seq.tempo).to eq(120.0)
