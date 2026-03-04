@@ -14,7 +14,7 @@ module Midicraft
         end
 
         def self.from_bpm(bpm)
-          new(mpq: MICROSECONDS_PER_MINUTE / bpm)
+          new(mpq: (MICROSECONDS_PER_MINUTE.to_f / bpm).round)
         end
 
         def bpm
@@ -22,7 +22,7 @@ module Midicraft
         end
 
         def bpm=(new_bpm)
-          @mpq = MICROSECONDS_PER_MINUTE / new_bpm
+          @mpq = (MICROSECONDS_PER_MINUTE.to_f / new_bpm).round
         end
 
         def data

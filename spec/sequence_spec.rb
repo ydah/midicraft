@@ -139,4 +139,22 @@ RSpec.describe Midicraft::Sequence do
       expect(seq.tracks[0].notes.first.pitch).to eq(60)
     end
   end
+
+  describe "#write" do
+    it "supports writer optimization options" do
+      seq.format = 0
+      track = seq.add_track
+      track.add(Midicraft::Events::Note.new(60, duration: 480, start_time: 0))
+
+      output = StringIO.new(String.new, "w+b")
+      seq.write(output, running_status: true, note_off_as_note_on_zero: true)
+      output.rewind
+
+      reread = Midicraft::IO::Reader.new.read(output)
+      note_ons = reread.tracks[0].events.select { |e| e.is_a?(Midicraft::Events::NoteOn) }
+      note_offs = reread.tracks[0].events.select { |e| e.is_a?(Midicraft::Events::NoteOff) }
+      expect(note_ons.size).to eq(1)
+      expect(note_offs.size).to eq(1)
+    end
+  end
 end

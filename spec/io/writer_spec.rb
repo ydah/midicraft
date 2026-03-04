@@ -27,6 +27,26 @@ RSpec.describe Midicraft::IO::Writer do
       expect(output.read(4)).to eq("MTrk")
     end
 
+    it "auto-creates track 0 for format 1 when first track contains channel events" do
+      seq = Midicraft::Sequence.new(format: 1, ppqn: 480)
+      track = seq.add_track(name: "Music")
+      track.add(Midicraft::Events::Note.new(60, duration: 240, start_time: 0))
+
+      output = StringIO.new(String.new, "w+b")
+      described_class.new(seq).write(output)
+      output.rewind
+
+      output.read(10)
+      track_count = output.read(2).unpack1("n")
+      expect(track_count).to eq(2)
+
+      output.rewind
+      reread = Midicraft::IO::Reader.new.read(output)
+      tempo_track_events = reread.tracks[0].events
+      expect(tempo_track_events.any? { |e| e.is_a?(Midicraft::Events::Meta::Tempo) }).to be(true)
+      expect(tempo_track_events.any? { |e| e.is_a?(Midicraft::Events::Meta::TimeSignature) }).to be(true)
+    end
+
     it "auto-appends EndOfTrack" do
       seq = Midicraft::Sequence.new
       seq.add_track
@@ -38,7 +58,7 @@ RSpec.describe Midicraft::IO::Writer do
     end
 
     it "expands Note events into NoteOn/NoteOff pairs" do
-      seq = Midicraft::Sequence.new
+      seq = Midicraft::Sequence.new(format: 0)
       track = seq.add_track
       track.add(Midicraft::Events::Note.new(60, velocity: 100, channel: 0, duration: 480, start_time: 0))
       output = StringIO.new(String.new, "w+b")
@@ -51,6 +71,61 @@ RSpec.describe Midicraft::IO::Writer do
       expect(note_ons.size).to eq(1)
       expect(note_offs.size).to eq(1)
       expect(note_offs[0].absolute_time).to eq(480)
+    end
+
+    it "supports NoteOff optimization as NoteOn velocity 0" do
+      seq = Midicraft::Sequence.new(format: 0)
+      track = seq.add_track
+      track.add(Midicraft::Events::Note.new(60, velocity: 100, channel: 0, duration: 480, start_time: 0))
+
+      output = StringIO.new(String.new, "w+b")
+      described_class.new(seq, note_off_as_note_on_zero: true).write(output)
+      output.rewind
+      raw = output.read
+
+      track_pos = raw.index("MTrk")
+      track_len = raw.byteslice(track_pos + 4, 4).unpack1("N")
+      track_data = raw.byteslice(track_pos + 8, track_len).bytes
+
+      has_note_on_zero = track_data.each_cons(3).any? { |a, b, c| a == 0x90 && b == 60 && c == 0 }
+      has_note_off_status = track_data.each_cons(3).any? { |a, b, _c| a == 0x80 && b == 60 }
+      expect(has_note_on_zero).to be(true)
+      expect(has_note_off_status).to be(false)
+    end
+
+    it "supports running status optimization" do
+      seq = Midicraft::Sequence.new(format: 0, ppqn: 480)
+      track = seq.add_track
+      track.add(Midicraft::Events::NoteOn.new(channel: 0, pitch: 60, velocity: 100, absolute_time: 0))
+      track.add(Midicraft::Events::NoteOn.new(channel: 0, pitch: 64, velocity: 100, absolute_time: 0))
+      track.add(Midicraft::Events::NoteOff.new(channel: 0, pitch: 60, velocity: 0, absolute_time: 480))
+      track.add(Midicraft::Events::NoteOff.new(channel: 0, pitch: 64, velocity: 0, absolute_time: 480))
+
+      normal = StringIO.new(String.new, "w+b")
+      optimized = StringIO.new(String.new, "w+b")
+      described_class.new(seq).write(normal)
+      described_class.new(seq, running_status: true).write(optimized)
+
+      expect(optimized.string.bytesize).to be < normal.string.bytesize
+
+      optimized.rewind
+      reread = Midicraft::IO::Reader.new.read(optimized)
+      note_ons = reread.tracks[0].events.select { |e| e.is_a?(Midicraft::Events::NoteOn) }
+      expect(note_ons.size).to eq(2)
+    end
+
+    it "writes SysEx events with VLQ length and round-trips data correctly" do
+      seq = Midicraft::Sequence.new
+      track = seq.add_track
+      track.add(Midicraft::Events::SysEx.new(data: [0x7D, 0x01], absolute_time: 0))
+
+      output = StringIO.new(String.new, "w+b")
+      described_class.new(seq).write(output)
+      output.rewind
+      reread = Midicraft::IO::Reader.new.read(output)
+
+      sysex = reread.tracks[0].events.find { |e| e.is_a?(Midicraft::Events::SysEx) }
+      expect(sysex.data).to eq([0x7D, 0x01])
     end
 
     describe "VLQ encoding" do

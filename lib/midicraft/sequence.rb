@@ -122,8 +122,12 @@ module Midicraft
       new_seq
     end
 
-    def write(path_or_io)
-      IO::Writer.new(self).write(path_or_io)
+    def write(path_or_io, running_status: false, note_off_as_note_on_zero: false)
+      IO::Writer.new(
+        self,
+        running_status: running_status,
+        note_off_as_note_on_zero: note_off_as_note_on_zero
+      ).write(path_or_io)
     end
 
     private
