@@ -56,6 +56,10 @@ module Midicraft
         poly_on: 127
       }.freeze
 
+      NUMBERS.each do |name, number|
+        const_set(name.to_s.upcase, number)
+      end
+
       CC_NAMES = NUMBERS.invert.freeze
 
       module_function
