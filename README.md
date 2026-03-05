@@ -13,6 +13,9 @@ A modern, pure Ruby MIDI library for reading and writing Standard MIDI Files (SM
 - **Non-destructive Transforms** — `dup` / `transform` for immutable workflows
 - **GM Constants** — Instrument names, drum map, CC names with bidirectional lookup
 - **Format 0/1 Support** — Read and write both formats, with format conversion
+- **Pluggable I/O Classes** — Swap `reader_class` / `writer_class` for custom parsers/writers
+- **Measure/MBT Utilities** — Convert ticks to `Measure:Beat:Tick` via `get_measures`
+- **Extended Event Coverage** — PolyPressure, SongPointer/Select, TuneRequest, realtime subclasses
 
 ## Installation
 
@@ -88,6 +91,8 @@ seq.write("output.mid")
 | `Midicraft.read(path_or_io)` | Read a Standard MIDI File |
 | `Midicraft.note_number("C4")` | Convert note name to MIDI number (60) |
 | `Midicraft.note_name(60)` | Convert MIDI number to note name ("C4") |
+| `seq.reader_class = Midicraft::IO::SeqReader` | Use callback-based reader |
+| `seq.writer_class = Midicraft::IO::SeqWriter` | Use writer with progress callbacks |
 
 ### DSL Builder
 
@@ -116,6 +121,16 @@ end
 | String | `"1n"`, `"4n"`, `"8n"`, `"4n."` (dotted), `"4nt"` (triplet) |
 | Integer | Tick value (e.g., `480`) |
 | Float | Quarter note multiplier (e.g., `1.0` = quarter, `0.5` = eighth) |
+
+### Sequence Timing Helpers
+
+| Method | Description |
+|------|-------------|
+| `seq.note_to_length("dotted quarter triplet")` | Convert symbolic name to quarter-note length |
+| `seq.note_to_delta("eighth")` | Convert note length name to ticks |
+| `seq.length_to_delta(0.5)` | Convert quarter-note multiplier to ticks |
+| `seq.pulses_to_seconds(960)` | Convert ticks to seconds using current tempo |
+| `seq.get_measures.to_mbt(event)` | Convert event time to `Measure:Beat:Tick` |
 
 ### NoteCollection Methods
 
