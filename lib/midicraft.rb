@@ -15,7 +15,11 @@ require_relative "midicraft/events/program_change"
 require_relative "midicraft/events/pitch_bend"
 require_relative "midicraft/events/channel_pressure"
 require_relative "midicraft/events/key_pressure"
+require_relative "midicraft/events/poly_pressure"
 require_relative "midicraft/events/sys_ex"
+require_relative "midicraft/events/song_pointer"
+require_relative "midicraft/events/song_select"
+require_relative "midicraft/events/tune_request"
 require_relative "midicraft/events/realtime"
 require_relative "midicraft/events/meta/meta_event"
 require_relative "midicraft/events/meta/tempo"
@@ -23,15 +27,20 @@ require_relative "midicraft/events/meta/time_signature"
 require_relative "midicraft/events/meta/key_signature"
 require_relative "midicraft/events/meta/text"
 require_relative "midicraft/events/meta/track_name"
+require_relative "midicraft/events/meta/instrument_name"
 require_relative "midicraft/events/meta/marker"
 require_relative "midicraft/events/meta/cue_point"
 require_relative "midicraft/events/meta/lyric"
 require_relative "midicraft/events/meta/end_of_track"
 require_relative "midicraft/note_collection"
+require_relative "midicraft/measure"
 require_relative "midicraft/track"
 require_relative "midicraft/sequence"
+require_relative "midicraft/io/midi_file"
 require_relative "midicraft/io/reader"
 require_relative "midicraft/io/writer"
+require_relative "midicraft/io/seq_reader"
+require_relative "midicraft/io/seq_writer"
 require_relative "midicraft/dsl/sequence_builder"
 require_relative "midicraft/dsl/track_builder"
 
@@ -47,7 +56,7 @@ module Midicraft
   # @return [Midicraft::Sequence]
   # @raise [Midicraft::ParseError] when input is not a valid MIDI stream
   def read(path_or_io, &progress_block)
-    IO::Reader.new.read(path_or_io, &progress_block)
+    Sequence.new.read(path_or_io, &progress_block)
   end
 
   # Build a new sequence with the DSL.

@@ -71,6 +71,12 @@ RSpec.describe Midicraft::Track do
       track.instrument = 25
       expect(track.instrument).to eq(:acoustic_guitar_steel)
     end
+
+    it "stores instrument name when string is not a GM patch key" do
+      track.instrument = "Lead Vox"
+      expect(track.instrument_name).to eq("Lead Vox")
+      expect(track.instrument).to eq("Lead Vox")
+    end
   end
 
   describe "#merge" do
@@ -80,6 +86,41 @@ RSpec.describe Midicraft::Track do
       other.add(Midicraft::Events::Note.new(64, start_time: 480))
       track.merge(other)
       expect(track.notes.size).to eq(2)
+    end
+  end
+
+  describe "#delete_event" do
+    it "removes event and preserves next delta_time" do
+      e1 = Midicraft::Events::NoteOn.new(channel: 0, pitch: 60, delta_time: 120, absolute_time: 120)
+      e2 = Midicraft::Events::NoteOn.new(channel: 0, pitch: 64, delta_time: 240, absolute_time: 360)
+      track.instance_variable_get(:@events).push(e1, e2)
+
+      track.delete_event(e1, false)
+      expect(track.events).to eq([e2])
+      expect(e2.delta_time).to eq(360)
+    end
+  end
+
+  describe "#ensure_track_end_meta_event" do
+    it "keeps one EndOfTrack at the end" do
+      track.add(Midicraft::Events::NoteOn.new(channel: 0, pitch: 60, absolute_time: 120))
+      track.add(Midicraft::Events::Meta::EndOfTrack.new(absolute_time: 0))
+      track.add(Midicraft::Events::Meta::EndOfTrack.new(absolute_time: 120))
+
+      track.ensure_track_end_meta_event
+
+      eots = track.events.select { |e| e.is_a?(Midicraft::Events::Meta::EndOfTrack) }
+      expect(eots.size).to eq(1)
+      expect(track.events.last).to be_a(Midicraft::Events::Meta::EndOfTrack)
+    end
+  end
+
+  describe "#merge_event_lists" do
+    it "returns a sorted merged list" do
+      e1 = Midicraft::Events::NoteOn.new(channel: 0, pitch: 60, absolute_time: 480)
+      e2 = Midicraft::Events::NoteOn.new(channel: 0, pitch: 64, absolute_time: 0)
+      merged = track.merge_event_lists([e1], [e2])
+      expect(merged.map(&:absolute_time)).to eq([0, 480])
     end
   end
 
@@ -101,6 +142,15 @@ RSpec.describe Midicraft::Track do
       track.add(e2)
       track.recalc_deltas
       expect(e2.delta_time).to eq(480)
+    end
+  end
+
+  describe "#quantize" do
+    it "quantizes absolute_time based events" do
+      event = Midicraft::Events::NoteOn.new(channel: 0, pitch: 60, absolute_time: 250)
+      track.add(event)
+      track.quantize("eighth")
+      expect(event.absolute_time).to eq(240)
     end
   end
 

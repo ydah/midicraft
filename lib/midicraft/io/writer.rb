@@ -3,8 +3,8 @@
 module Midicraft
   module IO
     class Writer
-      def initialize(sequence, running_status: false, note_off_as_note_on_zero: false)
-        @sequence = sequence
+      def initialize(sequence, running_status: false, note_off_as_note_on_zero: false, midi_format: nil)
+        @sequence = sequence_for_writing(sequence, midi_format)
         @running_status = running_status
         @note_off_as_note_on_zero = note_off_as_note_on_zero
       end
@@ -18,6 +18,21 @@ module Midicraft
       end
 
       private
+
+      def sequence_for_writing(sequence, midi_format)
+        return sequence if midi_format.nil? || midi_format == sequence.format
+
+        case midi_format
+        when 0
+          sequence.to_format0
+        when 1
+          sequence.to_format1
+        else
+          converted = sequence.dup
+          converted.format = midi_format
+          converted
+        end
+      end
 
       def write_to_io(io)
         tracks = tracks_for_writing

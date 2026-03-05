@@ -3,7 +3,7 @@
 module Midicraft
   module Events
     class NoteOff < Event
-      attr_accessor :channel, :pitch, :velocity
+      attr_accessor :channel, :pitch, :velocity, :on
 
       def initialize(channel:, pitch:, velocity: 0, delta_time: 0, absolute_time: 0)
         super(delta_time: delta_time, absolute_time: absolute_time)
@@ -20,6 +20,16 @@ module Midicraft
       def to_s
         name = NoteUtil.number_to_name(pitch)
         "#<NoteOff ch=#{channel} #{name}(#{pitch}) vel=#{velocity} t=#{absolute_time}>"
+      end
+
+      def dup
+        self.class.new(
+          channel: channel,
+          pitch: pitch,
+          velocity: velocity,
+          delta_time: delta_time,
+          absolute_time: absolute_time
+        )
       end
 
       private

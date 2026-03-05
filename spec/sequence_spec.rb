@@ -8,6 +8,11 @@ RSpec.describe Midicraft::Sequence do
       expect(seq.format).to eq(1)
       expect(seq.ppqn).to eq(480)
     end
+
+    it "sets default reader/writer classes" do
+      expect(seq.reader_class).to eq(Midicraft::IO::Reader)
+      expect(seq.writer_class).to eq(Midicraft::IO::Writer)
+    end
   end
 
   describe "#format=" do
@@ -53,6 +58,24 @@ RSpec.describe Midicraft::Sequence do
 
       seq.read(io) { |current, total| progress << [current, total] }
       expect(progress).to eq([[1, 2], [2, 2]])
+    end
+
+    it "supports reader_class override" do
+      custom_reader = Class.new do
+        def initialize(_sequence = nil); end
+
+        def read(_io_or_path)
+          loaded = Midicraft::Sequence.new(format: 0, ppqn: 96)
+          loaded.add_track
+          loaded
+        end
+      end
+      seq.reader_class = custom_reader
+
+      seq.read(StringIO.new)
+      expect(seq.format).to eq(0)
+      expect(seq.ppqn).to eq(96)
+      expect(seq.tracks.size).to eq(1)
     end
   end
 
@@ -107,6 +130,33 @@ RSpec.describe Midicraft::Sequence do
     end
   end
 
+  describe "time conversion helpers" do
+    it "converts note names to note length and delta" do
+      expect(seq.note_to_length("dotted quarter triplet")).to be_within(0.0001).of(1.0)
+      expect(seq.note_to_delta("eighth")).to eq(240)
+      expect(seq.length_to_delta(0.5)).to eq(240)
+    end
+
+    it "converts pulses to seconds using current tempo" do
+      seq.tempo = 120
+      expect(seq.pulses_to_seconds(960)).to be_within(0.0001).of(1.0)
+    end
+  end
+
+  describe "#get_measures" do
+    it "returns measure container and MBT positions" do
+      meta = seq.add_track
+      meta.add(Midicraft::Events::Meta::TimeSignature.new(numerator: 4, denominator: 4, absolute_time: 0))
+      notes = seq.add_track
+      event = Midicraft::Events::NoteOn.new(channel: 0, pitch: 60, absolute_time: 960)
+      notes.add(event)
+
+      measures = seq.get_measures
+      expect(measures).to be_a(Midicraft::Measures)
+      expect(measures.to_mbt(event)).to eq("1:03:000")
+    end
+  end
+
   describe "#to_format0" do
     it "merges tracks into a single track" do
       t1 = seq.add_track
@@ -155,6 +205,31 @@ RSpec.describe Midicraft::Sequence do
       note_offs = reread.tracks[0].events.select { |e| e.is_a?(Midicraft::Events::NoteOff) }
       expect(note_ons.size).to eq(1)
       expect(note_offs.size).to eq(1)
+    end
+
+    it "supports writer_class override" do
+      custom_writer = Class.new do
+        class << self
+          attr_accessor :calls
+        end
+        self.calls = []
+
+        def initialize(sequence, midi_format = nil, **kwargs)
+          actual_format = midi_format.nil? ? kwargs[:midi_format] : midi_format
+          self.class.calls << { sequence: sequence, midi_format: actual_format, kwargs: kwargs }
+        end
+
+        def write(io_or_path)
+          io_or_path.write("MIDI") if io_or_path.respond_to?(:write)
+        end
+      end
+
+      seq.writer_class = custom_writer
+      output = StringIO.new
+      seq.write(output, running_status: true, midi_format: 0)
+      expect(output.string).to eq("MIDI")
+      expect(custom_writer.calls.last[:midi_format]).to eq(0)
+      expect(custom_writer.calls.last[:kwargs][:running_status]).to eq(true)
     end
   end
 end

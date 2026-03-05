@@ -101,6 +101,67 @@ RSpec.describe Midicraft::IO::Reader do
       end
     end
 
+    context "with note pairing" do
+      it "links NoteOn and NoteOff events" do
+        io = fixture_io(build_minimal_format0_midi)
+        seq = reader.read(io)
+        on = seq.tracks[0].events.find { |e| e.is_a?(Midicraft::Events::NoteOn) }
+        off = seq.tracks[0].events.find { |e| e.is_a?(Midicraft::Events::NoteOff) }
+
+        expect(on.off).to eq(off)
+        expect(off.on).to eq(on)
+      end
+
+      it "auto-closes dangling note-on at track end" do
+        header = build_header(format: 0, num_tracks: 1, ppqn: 480)
+        track_bytes = note_on(0, 60, 100, delta: 0) + end_of_track(delta: 0)
+        io = fixture_io(header + build_track(track_bytes))
+
+        seq = reader.read(io)
+        note_ons = seq.tracks[0].events.select { |e| e.is_a?(Midicraft::Events::NoteOn) }
+        note_offs = seq.tracks[0].events.select { |e| e.is_a?(Midicraft::Events::NoteOff) }
+
+        expect(note_ons.size).to eq(1)
+        expect(note_offs.size).to eq(1)
+        expect(note_ons.first.off).to eq(note_offs.first)
+      end
+    end
+
+    context "with extra event types" do
+      it "parses instrument name meta event (0x04)" do
+        header = build_header(format: 0, num_tracks: 1, ppqn: 480)
+        track_bytes = [
+          0x00, 0xFF, 0x04, 0x05, *"Piano".bytes,
+          0x00, 0xFF, 0x2F, 0x00
+        ]
+        io = fixture_io(header + build_track(track_bytes))
+
+        seq = reader.read(io)
+        inst = seq.tracks[0].events.find { |e| e.is_a?(Midicraft::Events::Meta::InstrumentName) }
+        expect(inst).not_to be_nil
+        expect(inst.text).to eq("Piano")
+      end
+
+      it "parses system common and realtime statuses" do
+        header = build_header(format: 0, num_tracks: 1, ppqn: 480)
+        track_bytes = [
+          0x00, 0xF2, 0x01, 0x00,
+          0x00, 0xF3, 0x05,
+          0x00, 0xF6,
+          0x00, 0xF8,
+          0x00, 0xFF, 0x2F, 0x00
+        ]
+        io = fixture_io(header + build_track(track_bytes))
+
+        seq = reader.read(io)
+        events = seq.tracks[0].events
+        expect(events.any? { |e| e.is_a?(Midicraft::Events::SongPointer) }).to be(true)
+        expect(events.any? { |e| e.is_a?(Midicraft::Events::SongSelect) }).to be(true)
+        expect(events.any? { |e| e.is_a?(Midicraft::Events::TuneRequest) }).to be(true)
+        expect(events.any? { |e| e.is_a?(Midicraft::Events::Clock) }).to be(true)
+      end
+    end
+
     context "with invalid data" do
       it "raises ParseError for non-MIDI data" do
         io = fixture_io(build_invalid_midi)
