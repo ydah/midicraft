@@ -13,7 +13,7 @@ semitones = ARGV[1].to_i
 seq = Midicraft.read(input_file)
 
 seq.tracks.each do |track|
-  track.notes.transpose!(semitones)
+  track.transpose!(semitones)
 end
 
 output_file = input_file.sub(/\.mid$/i, "_transposed.mid")

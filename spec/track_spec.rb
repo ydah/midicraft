@@ -154,6 +154,36 @@ RSpec.describe Midicraft::Track do
     end
   end
 
+  describe "#transpose!" do
+    it "transposes note-bearing events in place" do
+      note = Midicraft::Events::Note.new(60, start_time: 0)
+      note_on = Midicraft::Events::NoteOn.new(channel: 0, pitch: 64, absolute_time: 120)
+      note_off = Midicraft::Events::NoteOff.new(channel: 0, pitch: 64, absolute_time: 240)
+
+      track.add(note)
+      track.add(note_on)
+      track.add(note_off)
+
+      track.transpose!(12)
+
+      expect(note.pitch).to eq(72)
+      expect(note_on.pitch).to eq(76)
+      expect(note_off.pitch).to eq(76)
+    end
+
+    it "does not partially update when any pitch would leave MIDI range" do
+      note_on = Midicraft::Events::NoteOn.new(channel: 0, pitch: 120, absolute_time: 0)
+      note_off = Midicraft::Events::NoteOff.new(channel: 0, pitch: 120, absolute_time: 120)
+
+      track.add(note_on)
+      track.add(note_off)
+
+      expect { track.transpose!(12) }.to raise_error(Midicraft::InvalidNoteError)
+      expect(note_on.pitch).to eq(120)
+      expect(note_off.pitch).to eq(120)
+    end
+  end
+
   describe "#transform" do
     it "returns a new track from block" do
       track.add(Midicraft::Events::Note.new(60, start_time: 0))

@@ -10,7 +10,7 @@ end
 seq = Midicraft.read(ARGV[0])
 
 seq.tracks.each do |track|
-  track.notes.quantize!(:sixteenth, ppqn: seq.ppqn)
+  track.quantize(:sixteenth)
 end
 
 output_file = ARGV[0].sub(/\.mid$/i, "_quantized.mid")

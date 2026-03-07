@@ -162,6 +162,23 @@ module Midicraft
       merged
     end
 
+    # Transpose note-bearing events by semitones.
+    def transpose!(semitones)
+      pitch_updates = @events.filter_map do |event|
+        next unless event.respond_to?(:pitch) && event.respond_to?(:pitch=)
+
+        new_pitch = event.pitch + semitones
+        NoteUtil.validate_midi_number!(new_pitch)
+        [event, new_pitch]
+      end
+
+      pitch_updates.each do |event, new_pitch|
+        event.pitch = new_pitch
+      end
+
+      self
+    end
+
     # Quantize all events to the nearest boundary.
     #
     # +length_or_note+ can be a note name (e.g. "sixteenth") or a quarter
