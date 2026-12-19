@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compose a MIDI file in Ruby | midicraft</title>
+  <meta name="description" content="A pure Ruby library for building, reading, and writing Standard MIDI Files (SMF).">
+  <link rel="icon" href="./gem.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <nav aria-label="Project">
+    <a class="brand" href="./"><img src="./gem.svg" width="36" height="36" alt="">midicraft</a>
+    <a href="./reference/">Reference Guide</a><a href="https://github.com/ydah/midicraft">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main>
+  <div class="intro">
+    <h1>Compose a MIDI file in Ruby</h1>
+    <p>A pure Ruby library for building, reading, and writing Standard MIDI Files (SMF).</p>
+    <div class="actions">
+      <a class="primary" href="#start">Get started <span aria-hidden="true">→</span></a>
+      <a href="./reference/">Reference Guide</a>
+    </div>
+  </div>
+  <div class="start" id="start">
+    <section>
+      <h2>Quick start</h2>
+      <p>Install from RubyGems with Ruby ≥ 3.1.0.</p>
+      <pre><code>gem install midicraft</code></pre>
+      <a href="https://github.com/ydah/midicraft#installation">Installation on GitHub</a>
+      <a href="https://rubygems.org/gems/midicraft">Releases on RubyGems</a>
+    </section>
+    <section class="example">
+      <h2>Example <small>Ruby</small></h2>
+      <pre tabindex="0"><code>require "midicraft"
+
+seq = Midicraft.build(tempo: 120, time_signature: [4, 4]) do
+  track "Melody", instrument: :acoustic_grand_piano, channel: 0 do
+    note "C4", velocity: 100, duration: :quarter
+    note "E4", velocity: 100, duration: :quarter
+    note "G4", velocity: 100, duration: :quarter
+    note "C5", velocity: 100, duration: :half
+    rest :quarter
+    chord ["C4", "E4", "G4"], velocity: 80, duration: :whole
+  end
+
+  track "Bass", instrument: :acoustic_bass, channel: 1 do
+    note "C2", velocity: 90, duration: :half
+    note "G2", velocity: 90, duration: :half
+    note "C2", velocity: 90, duration: :whole
+  end
+end
+
+seq.write("output.mid")</code></pre>
+      <a href="https://github.com/ydah/midicraft#quick-start">View example on main <span aria-hidden="true">↗</span></a>
+    </section>
+  </div>
+</main>
+<footer>
+  <a href="https://rubygems.org/gems/midicraft">RubyGems</a>
+  <a href="https://github.com/ydah/midicraft#readme">README</a>
+  <a href="https://github.com/ydah/midicraft/issues">Issues</a>
+</footer>
+</body>
+</html>

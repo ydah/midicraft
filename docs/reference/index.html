@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reference Guide | midicraft</title>
+  <meta name="description" content="A pure Ruby library for building, reading, and writing Standard MIDI Files (SMF).">
+  <link rel="icon" href="../gem.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header>
+  <nav aria-label="Project">
+    <a class="brand" href="../"><img src="../gem.svg" width="36" height="36" alt="">midicraft</a>
+    <a href="https://github.com/ydah/midicraft">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main class="manual">
+  <aside><details open><summary>On this page</summary>
+<a href="#quick-start">Quick Start</a>
+<a href="#data-model">Data Model</a>
+<a href="#dsl">DSL</a>
+<a href="#duration-values">Duration Values</a>
+<a href="#core-api">Core API</a>
+<a href="#notes-frequencies-and-constants">Notes, Frequencies, and Constants</a>
+<a href="#io-classes-and-callbacks">I/O Classes and Callbacks</a>
+<a href="#examples">Examples</a>
+</details></aside>
+  <article>
+    <h1>Reference Guide</h1>
+    <p>Examples and options from the <a href="https://github.com/ydah/midicraft#readme">midicraft README on main</a>. Check the <a href="https://rubygems.org/gems/midicraft">published version</a> for release availability.</p>
+<h2 id="quick-start">Quick Start</h2>
+<h3>Build a MIDI file from scratch</h3>
+<pre><code class="language-ruby">require &quot;midicraft&quot;
+
+seq = Midicraft.build(tempo: 120, time_signature: [4, 4]) do
+  track &quot;Melody&quot;, instrument: :acoustic_grand_piano, channel: 0 do
+    note &quot;C4&quot;, velocity: 100, duration: :quarter
+    note &quot;E4&quot;, velocity: 100, duration: :quarter
+    note &quot;G4&quot;, velocity: 100, duration: :quarter
+    note &quot;C5&quot;, velocity: 100, duration: :half
+    rest :quarter
+    chord [&quot;C4&quot;, &quot;E4&quot;, &quot;G4&quot;], velocity: 80, duration: :whole
+  end
+
+  track &quot;Bass&quot;, instrument: :acoustic_bass, channel: 1 do
+    note &quot;C2&quot;, velocity: 90, duration: :half
+    note &quot;G2&quot;, velocity: 90, duration: :half
+    note &quot;C2&quot;, velocity: 90, duration: :whole
+  end
+end
+
+seq.write(&quot;output.mid&quot;)
+</code></pre>
+<h3>Read and inspect an existing MIDI file</h3>
+<p><code>Midicraft.read</code> exposes imported MIDI as low-level events such as <code>NoteOn</code> and <code>NoteOff</code>.</p>
+<pre><code class="language-ruby">require &quot;midicraft&quot;
+
+seq = Midicraft.read(&quot;input.mid&quot;)
+
+seq.tracks.each do |track|
+  puts &quot;Track: #{track.name || &quot;(unnamed)&quot;}&quot;
+
+  track.events.grep(Midicraft::Events::NoteOn).each do |event|
+    duration = event.off ? (event.off.absolute_time - event.absolute_time) : nil
+    duration_label = duration ? duration.to_s : &quot;open&quot;
+
+    puts &quot;  #{Midicraft.note_name(event.pitch)} &quot; \
+         &quot;ch=#{event.channel} vel=#{event.velocity} &quot; \
+         &quot;start=#{event.absolute_time} dur=#{duration_label}&quot;
+  end
+end
+</code></pre>
+<h3>Transform authored notes non-destructively</h3>
+<p><code>track.notes</code> works on tracks that already contain <code>Midicraft::Events::Note</code> objects, such as tracks created with the DSL.</p>
+<pre><code class="language-ruby">require &quot;midicraft&quot;
+
+seq = Midicraft.build do
+  track &quot;Lead&quot;, instrument: :electric_guitar_clean, channel: 0 do
+    note &quot;C4&quot;, duration: :quarter
+    note &quot;E4&quot;, duration: :quarter
+    note &quot;G4&quot;, duration: :quarter
+  end
+end
+
+lead = seq.tracks.find { |track| track.name == &quot;Lead&quot; }
+
+edited = lead.transform do |track|
+  track.notes.transpose!(12)
+  track.notes.quantize!(:sixteenth, ppqn: seq.ppqn)
+  track.notes.velocity_scale!(0.9)
+end
+
+edited.events.each { |event| puts event }
+</code></pre>
+<h2 id="data-model">Data Model</h2>
+<p>Midicraft uses two related note representations:</p>
+<table>
+<thead>
+<tr>
+<th>Workflow</th>
+<th>Track contents</th>
+<th>Best API</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Authoring with <code>Midicraft.build</code> or manual <code>Events::Note</code> objects</td>
+<td><code>Midicraft::Events::Note</code></td>
+<td><code>track.notes</code>, <code>Midicraft::NoteCollection</code>, DSL helpers</td>
+</tr>
+<tr>
+<td>Reading an existing MIDI file with <code>Midicraft.read</code></td>
+<td><code>Midicraft::Events::NoteOn</code>, <code>NoteOff</code>, and other raw events</td>
+<td><code>track.events</code></td>
+</tr>
+</tbody>
+</table>
+<p>Important details:</p>
+<ul>
+<li><code>track.notes</code> only returns existing <code>Midicraft::Events::Note</code> objects.</li>
+<li>Imported MIDI is represented as low-level events, not automatically collapsed into <code>Events::Note</code>.</li>
+<li>Parsed note pairs are linked through <code>NoteOn#off</code> and <code>NoteOff#on</code> when matching note-off events are found.</li>
+<li>Track-level operations such as <code>quantize</code> work on the full event list; note-collection transforms apply only to tracks that already contain <code>Events::Note</code>.</li>
+<li><code>Midicraft.build</code> creates a format 1 sequence with a meta track at index 0 for tempo and time signature events.</li>
+</ul>
+<h2 id="dsl">DSL</h2>
+<p>The builder DSL is the easiest way to author new material:</p>
+<pre><code class="language-ruby">Midicraft.build(tempo: 140, ppqn: 480, time_signature: [3, 4]) do
+  track &quot;Lead&quot;, instrument: :electric_guitar_clean, channel: 0 do
+    note &quot;C4&quot;, velocity: 100, duration: :quarter
+    chord [&quot;C4&quot;, &quot;E4&quot;, &quot;G4&quot;], velocity: 80, duration: :half
+    rest :quarter
+    control :volume, 100
+    control :pan, 64
+    pitch_bend 8192
+    program :electric_guitar_clean
+    repeat 4 do
+      note &quot;C4&quot;, duration: :eighth
+    end
+    at_tick 1920 do
+      note &quot;G4&quot;, duration: :quarter
+    end
+    at_bar 3, beat: 1 do
+      note &quot;A4&quot;, duration: :quarter
+    end
+    velocity 60 do
+      note &quot;B4&quot;, duration: :quarter
+    end
+  end
+end
+</code></pre>
+<p>Available builder methods:</p>
+<ul>
+<li><code>track(name = nil, instrument: nil, channel: nil)</code></li>
+<li><code>note(pitch, velocity: 100, duration: :quarter)</code></li>
+<li><code>chord(pitches, velocity: 100, duration: :quarter)</code></li>
+<li><code>rest(duration)</code></li>
+<li><code>control(number_or_name, value)</code></li>
+<li><code>pitch_bend(value)</code></li>
+<li><code>program(name_or_number)</code></li>
+<li><code>repeat(count) { ... }</code></li>
+<li><code>at_tick(tick) { ... }</code></li>
+<li><code>at_bar(bar, beat: 1) { ... }</code></li>
+<li><code>velocity(value) { ... }</code></li>
+</ul>
+<h2 id="duration-values">Duration Values</h2>
+<p>Durations accept several input styles:</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Symbol</td>
+<td><code>:whole</code>, <code>:half</code>, <code>:quarter</code>, <code>:eighth</code>, <code>:sixteenth</code></td>
+</tr>
+<tr>
+<td>Dotted symbol</td>
+<td><code>:dotted_quarter</code>, <code>:dotted_eighth</code></td>
+</tr>
+<tr>
+<td>Triplet symbol</td>
+<td><code>:quarter_triplet</code>, <code>:eighth_triplet</code></td>
+</tr>
+<tr>
+<td>String shorthand</td>
+<td><code>&quot;1n&quot;</code>, <code>&quot;4n&quot;</code>, <code>&quot;8n&quot;</code>, <code>&quot;4n.&quot;</code>, <code>&quot;4nt&quot;</code></td>
+</tr>
+<tr>
+<td>Integer</td>
+<td>Raw tick value such as <code>480</code></td>
+</tr>
+<tr>
+<td>Float</td>
+<td>Quarter-note multiplier such as <code>1.0</code>, <code>0.5</code>, or <code>4.0</code></td>
+</tr>
+</tbody>
+</table>
+<p>You can also use sequence helpers when you need explicit conversions:</p>
+<pre><code class="language-ruby">seq.note_to_length(&quot;dotted quarter triplet&quot;) #=&gt; 1.0
+seq.note_to_delta(&quot;eighth&quot;)                  #=&gt; 240 when ppqn is 480
+seq.length_to_delta(0.5)                     #=&gt; 240 when ppqn is 480
+</code></pre>
+<h2 id="core-api">Core API</h2>
+<h3>Top-level helpers</h3>
+<ul>
+<li><code>Midicraft.read(path_or_io) { |current, total| ... }</code></li>
+<li><code>Midicraft.build(tempo: 120, ppqn: 480, time_signature: [4, 4])</code></li>
+<li><code>Midicraft.note_number(&quot;C4&quot;)</code></li>
+<li><code>Midicraft.note_name(60)</code></li>
+</ul>
+<h3><code>Midicraft::Sequence</code></h3>
+<p>Useful sequence methods include:</p>
+<ul>
+<li><code>tempo</code>, <code>tempo=</code>, <code>bpm</code></li>
+<li><code>time_signature</code>, <code>time_signature=</code></li>
+<li><code>name</code>, <code>name=</code></li>
+<li><code>duration_ticks</code>, <code>duration_seconds</code></li>
+<li><code>pulses_to_seconds</code></li>
+<li><code>note_to_length</code>, <code>note_to_delta</code>, <code>length_to_delta</code></li>
+<li><code>get_measures</code></li>
+<li><code>to_format0</code>, <code>to_format1</code></li>
+<li><code>write(path_or_io, running_status: false, note_off_as_note_on_zero: false, midi_format: nil)</code></li>
+</ul>
+<p>Example:</p>
+<pre><code class="language-ruby">seq = Midicraft.build(tempo: 128) do
+  track &quot;Piano&quot;, channel: 0 do
+    note &quot;C4&quot;, duration: :quarter
+  end
+end
+
+puts seq.duration_seconds
+puts seq.get_measures.to_mbt(seq.tracks.last.notes.first)
+
+seq.write(&quot;format0.mid&quot;, midi_format: 0)
+</code></pre>
+<h3><code>Midicraft::Track</code></h3>
+<p>Useful track methods include:</p>
+<ul>
+<li><code>add(event)</code> / <code>&lt;&lt;</code></li>
+<li><code>remove(event)</code></li>
+<li><code>merge(other_track_or_events)</code></li>
+<li><code>quantize(length_or_note)</code> for in-place event quantization</li>
+<li><code>transform { |copy| ... }</code> for non-destructive track edits</li>
+<li><code>name</code>, <code>name=</code></li>
+<li><code>instrument</code>, <code>instrument=</code></li>
+<li><code>instrument_name</code>, <code>instrument_name=</code></li>
+<li><code>notes</code></li>
+</ul>
+<h3><code>Midicraft::NoteCollection</code></h3>
+<p><code>track.notes</code> returns a <code>Midicraft::NoteCollection</code> when the track contains <code>Events::Note</code> objects.</p>
+<ul>
+<li><code>transpose(n)</code> / <code>transpose!(n)</code></li>
+<li><code>quantize(grid, ppqn: 480)</code> / <code>quantize!(grid, ppqn: 480)</code></li>
+<li><code>velocity_scale(factor)</code> / <code>velocity_scale!(factor)</code></li>
+<li><code>humanize(timing: 10, velocity: 10)</code></li>
+<li><code>legato(overlap: 0)</code></li>
+<li><code>filter { |note| ... }</code></li>
+<li><code>in_range(low, high)</code></li>
+<li><code>on_channel(channel)</code></li>
+</ul>
+<h2 id="notes-frequencies-and-constants">Notes, Frequencies, and Constants</h2>
+<p>Midicraft includes helpers beyond raw SMF parsing:</p>
+<pre><code class="language-ruby">Midicraft::NoteUtil.frequency(&quot;A4&quot;)          #=&gt; 440.0
+Midicraft::NoteUtil.from_frequency(261.63)   #=&gt; 60
+
+Midicraft::Constants::GM.program_number(:violin)  #=&gt; 40
+Midicraft::Constants::GM.program_name(40)         #=&gt; :violin
+Midicraft::Constants::GM.drum_note(:closed_hi_hat)
+
+Midicraft::Constants::CC.number_for(:sustain) #=&gt; 64
+Midicraft::Constants::CC.name_for(64)         #=&gt; :sustain
+Midicraft::Constants::CC::VOLUME              #=&gt; 7
+</code></pre>
+<h2 id="io-classes-and-callbacks">I/O Classes and Callbacks</h2>
+<p><code>Sequence#read</code> supports a progress block with the default reader:</p>
+<pre><code class="language-ruby">seq = Midicraft.read(&quot;input.mid&quot;) do |current, total|
+  puts &quot;Read track #{current}/#{total}&quot;
+end
+</code></pre>
+<p>For write progress callbacks, use <code>Midicraft::IO::SeqWriter</code> as the sequence writer:</p>
+<pre><code class="language-ruby">seq = Midicraft.build do
+  track &quot;Lead&quot;, channel: 0 do
+    note &quot;C4&quot;, duration: :quarter
+  end
+end
+
+seq.writer_class = Midicraft::IO::SeqWriter
+
+seq.write(
+  &quot;output.mid&quot;,
+  midi_format: 0,
+  running_status: true,
+  note_off_as_note_on_zero: true
+) do |track, total, index|
+  label = track ? (track.name || &quot;(unnamed)&quot;) : &quot;start&quot;
+  puts &quot;Write #{index}/#{total}: #{label}&quot;
+end
+</code></pre>
+<p>You can also replace <code>reader_class</code> or <code>writer_class</code> with compatible custom classes if you need different parsing or writing behavior.</p>
+<h2 id="examples">Examples</h2>
+<p>The repository includes small example scripts:</p>
+<ul>
+<li><code>bundle exec ruby examples/from_scratch.rb</code></li>
+<li><code>bundle exec ruby examples/dsl_demo.rb</code></li>
+<li><code>bundle exec ruby examples/read_and_print.rb input.mid</code></li>
+</ul>
+  </article>
+</main>
+<footer>
+  <a href="https://rubygems.org/gems/midicraft">RubyGems</a>
+  <a href="https://github.com/ydah/midicraft#readme">README</a>
+  <a href="https://github.com/ydah/midicraft/issues">Issues</a>
+</footer>
+</body>
+</html>
